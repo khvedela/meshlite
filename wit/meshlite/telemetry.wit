@@ -1,0 +1,10 @@
+package meshlite:contracts;
+
+interface telemetry {
+  record event {
+    component: string,
+    route: string,
+  }
+
+  submit: func(event: event);
+}

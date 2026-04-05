@@ -1,0 +1,16 @@
+[package]
+name = "telemetry"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+meshlite-observability = { path = "../../crates/meshlite-observability" }
+meshlite-types = { path = "../../crates/meshlite-types" }
+once_cell.workspace = true
+serde_json.workspace = true
+wasmcloud-component.workspace = true
+

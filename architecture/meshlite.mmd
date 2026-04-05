@@ -1,0 +1,29 @@
+flowchart LR
+    Client[Client]
+    Frontend[frontend component]
+    Policy[policy component]
+    Router[router component]
+    BackendV1[backend-v1 component]
+    BackendV2[backend-v2 component]
+    Admin[admin component]
+    Telemetry[telemetry component]
+    Prometheus[Prometheus]
+    Grafana[Grafana]
+
+    Client -->|HTTP 8000| Frontend
+    Client -->|Admin 8001| Admin
+    Frontend --> Policy
+    Frontend --> Router
+    Router --> BackendV1
+    Router --> BackendV2
+    Frontend --> Telemetry
+    Policy --> Telemetry
+    Router --> Telemetry
+    BackendV1 --> Telemetry
+    BackendV2 --> Telemetry
+    Admin --> Router
+    Admin --> BackendV2
+    Admin --> Policy
+    Telemetry -->|/metrics 9090| Prometheus
+    Prometheus --> Grafana
+

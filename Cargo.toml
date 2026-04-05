@@ -1,0 +1,29 @@
+[workspace]
+members = [
+  "crates/meshlite-config",
+  "crates/meshlite-observability",
+  "crates/meshlite-test-support",
+  "crates/meshlite-types",
+  "components/admin",
+  "components/backend-v1",
+  "components/backend-v2",
+  "components/frontend",
+  "components/policy",
+  "components/router",
+  "components/telemetry",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[workspace.dependencies]
+anyhow = "1.0"
+once_cell = "1.20"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+url = "2.5"
+wasmcloud-component = "0.2.0"
+

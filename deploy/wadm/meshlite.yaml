@@ -1,0 +1,244 @@
+apiVersion: core.oam.dev/v1beta1
+kind: Application
+metadata:
+  name: meshlite
+  annotations:
+    description: "MeshLite: wasmCloud-native lightweight mesh-style prototype"
+    version: v0.1.2
+spec:
+  components:
+    - name: frontend
+      type: component
+      properties:
+        image: file:///workspace/components/frontend/build/frontend_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+    - name: policy
+      type: component
+      properties:
+        image: file:///workspace/components/policy/build/policy_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+        - type: link
+          properties:
+            target: kvredis
+            namespace: wasi
+            package: keyvalue
+            interfaces: [store]
+            target_config:
+              - name: policy-redis-url
+                properties:
+                  url: redis://redis:6379
+    - name: router
+      type: component
+      properties:
+        image: file:///workspace/components/router/build/router_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+        - type: link
+          properties:
+            target: kvredis
+            namespace: wasi
+            package: keyvalue
+            interfaces: [atomics, store]
+            target_config:
+              - name: router-redis-url
+                properties:
+                  url: redis://redis:6379
+    - name: backend-v1
+      type: component
+      properties:
+        image: file:///workspace/components/backend-v1/build/backend_v1_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+    - name: backend-v2
+      type: component
+      properties:
+        image: file:///workspace/components/backend-v2/build/backend_v2_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+        - type: link
+          properties:
+            target: kvredis
+            namespace: wasi
+            package: keyvalue
+            interfaces: [atomics, store]
+            target_config:
+              - name: backend-v2-redis-url
+                properties:
+                  url: redis://redis:6379
+    - name: admin
+      type: component
+      properties:
+        image: file:///workspace/components/admin/build/admin_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+        - type: link
+          properties:
+            target: httpclient
+            namespace: wasi
+            package: http
+            interfaces: [outgoing-handler]
+    - name: telemetry
+      type: component
+      properties:
+        image: file:///workspace/components/telemetry/build/telemetry_s.wasm
+      traits:
+        - type: spreadscaler
+          properties:
+            instances: 1
+    - name: httpserver-public
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: frontend
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: public-listener
+                properties:
+                  address: 0.0.0.0:8000
+    - name: httpserver-admin
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: admin
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: admin-listener
+                properties:
+                  address: 0.0.0.0:8001
+    - name: httpserver-policy
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: policy
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: policy-listener
+                properties:
+                  address: 0.0.0.0:7001
+    - name: httpserver-router
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: router
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: router-listener
+                properties:
+                  address: 0.0.0.0:7002
+    - name: httpserver-backend-v1
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: backend-v1
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: backend-v1-listener
+                properties:
+                  address: 0.0.0.0:7003
+    - name: httpserver-backend-v2
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: backend-v2
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: backend-v2-listener
+                properties:
+                  address: 0.0.0.0:7004
+    - name: httpserver-telemetry
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+      traits:
+        - type: link
+          properties:
+            target: telemetry
+            namespace: wasi
+            package: http
+            interfaces: [incoming-handler]
+            source_config:
+              - name: telemetry-listener
+                properties:
+                  address: 0.0.0.0:9090
+    - name: httpclient
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-client:0.11.0
+    - name: kvredis
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/keyvalue-redis:0.28.2

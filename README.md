@@ -1,0 +1,135 @@
+# MeshLite
+
+MeshLite is a lightweight mesh-style prototype built with wasmCloud. It explores whether selected service-mesh responsibilities such as request routing, retries, circuit breaking, explicit policy checks, and Prometheus-visible telemetry can be implemented through wasmCloud-native composition instead of a sidecar-proxy architecture.
+
+This is not an Istio replacement and does not claim production readiness. The repo is intentionally scoped as a serious research prototype for wasm-native distributed services.
+
+## Why This Exists
+
+Traditional service meshes centralize traffic management in a proxy layer. MeshLite asks a different question: if the service graph itself is composed from WebAssembly components running on wasmCloud, how much mesh-style behavior can be expressed directly in that application substrate?
+
+The prototype focuses on:
+
+- weighted request routing between `backend-v1` and `backend-v2`
+- retries, timeout budgets, and circuit-breaker failover in the router
+- explicit API-key policy checks
+- structured logs plus Prometheus metrics and Grafana dashboards
+- a demo-oriented admin API for weight changes, failure injection, and recovery
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client --> Frontend
+    Client --> Admin
+    Frontend --> Policy
+    Frontend --> Router
+    Router --> BackendV1
+    Router --> BackendV2
+    Frontend --> Telemetry
+    Policy --> Telemetry
+    Router --> Telemetry
+    BackendV1 --> Telemetry
+    BackendV2 --> Telemetry
+    Admin --> Router
+    Admin --> BackendV2
+    Admin --> Policy
+    Telemetry --> Prometheus
+    Prometheus --> Grafana
+```
+
+See [architecture/meshlite.mmd](/Users/david/Desktop/wasmcloudMesh/architecture/meshlite.mmd) and [docs/architecture.md](/Users/david/Desktop/wasmcloudMesh/docs/architecture.md).
+
+## Repository Layout
+
+- `components/`: frontend, policy, router, versioned backends, admin, telemetry
+- `crates/`: shared types, config defaults, observability helpers, test support
+- `deploy/wadm/`: wadm application manifest
+- `prometheus/` and `grafana/`: observability stack and dashboard provisioning
+- `benchmarks/k6/`: direct and routed load tests
+- `scripts/`: build, deploy, smoke, admin, and test helpers
+
+## Local Setup
+
+Prerequisites:
+
+- Rust with `wasm32-wasip2`
+- `wash 0.42.0`
+- Docker Desktop or another working Docker daemon
+
+Exact commands:
+
+```bash
+cp .env.example .env
+make build
+make up
+make smoke
+```
+
+Useful endpoints after startup:
+
+- public ingress: `http://127.0.0.1:8000`
+- admin API: `http://127.0.0.1:8001/admin/health`
+- telemetry metrics: `http://127.0.0.1:9090/metrics`
+- Prometheus: `http://127.0.0.1:9091`
+- Grafana: `http://127.0.0.1:3000`
+- Redis state store: `127.0.0.1:6379`
+
+## Demo Scenario
+
+```bash
+./scripts/set-weights.sh 90 10
+make test-routing
+./scripts/toggle-backend-v2-failure.sh always_fail
+make test-resilience
+./scripts/toggle-backend-v2-failure.sh off
+./scripts/reset-circuit.sh
+make test-recovery
+```
+
+The expected behavior is:
+
+- responses initially approximate the configured split
+- backend-v2 failures trigger retries and then circuit-open failover
+- router health reports switch traffic pressure to `backend-v1`
+- telemetry counters and logs capture retry activity, errors, and circuit transitions
+- resetting the breaker restores v2 participation under configured weights
+
+## Benchmarking
+
+```bash
+make benchmark-baseline
+make benchmark-mesh
+./scripts/run-k6.sh benchmarks/k6/failure-recovery.js
+```
+
+See [docs/benchmarking.md](/Users/david/Desktop/wasmcloudMesh/docs/benchmarking.md) and [benchmarks/results/example-summary.md](/Users/david/Desktop/wasmcloudMesh/benchmarks/results/example-summary.md).
+
+## Implemented Responsibilities
+
+- Request routing through a dedicated router component
+- Weighted split between `backend-v1` and `backend-v2`
+- Retries with configurable retry count and backoff defaults
+- Timeout budgets on internal calls
+- Circuit-breaker style backend-v2 isolation and explicit reset
+- Health inspection and recent decision logs
+- Explicit policy decisions and policy metrics
+- Structured component logs
+- Prometheus-compatible metrics and Grafana dashboard provisioning
+
+## Limitations
+
+MeshLite persists demo control state through the Redis-backed wasmCloud keyvalue provider, but it does not implement a full distributed control plane, service identity, mTLS, or general-purpose mesh capabilities. See [docs/limitations.md](/Users/david/Desktop/wasmcloudMesh/docs/limitations.md) for the full list.
+
+## Current Verification Status
+
+The codebase has been validated with:
+
+- `cargo check`
+- `wash build` for all seven components
+- `wash app validate deploy/wadm/meshlite.yaml`
+- `./scripts/bootstrap.sh`
+- `./scripts/test-policy.sh`
+- `./scripts/test-routing.sh`
+- `./scripts/test-resilience.sh`
+- `./scripts/test-recovery.sh`

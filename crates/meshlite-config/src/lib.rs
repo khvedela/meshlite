@@ -1,0 +1,9 @@
+pub const DEFAULT_API_KEY: &str = "meshlite-demo-key";
+pub const DEFAULT_PROTECTED_PREFIXES: &str = "/api/protected,/admin";
+pub const DEFAULT_WEIGHT_V1: u32 = 90;
+pub const DEFAULT_WEIGHT_V2: u32 = 10;
+pub const DEFAULT_RETRY_MAX: u32 = 2;
+pub const DEFAULT_RETRY_BACKOFF_MS: u64 = 25;
+pub const DEFAULT_TIMEOUT_MS: u64 = 300;
+pub const DEFAULT_CB_FAILURE_THRESHOLD: u32 = 3;
+pub const DEFAULT_CB_OPEN_MS: u64 = 10_000;

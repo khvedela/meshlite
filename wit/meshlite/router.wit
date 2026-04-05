@@ -1,0 +1,18 @@
+package meshlite:contracts;
+
+interface router {
+  record dispatch-request {
+    request-id: string,
+    method: string,
+    path: string,
+  }
+
+  record dispatch-response {
+    backend: string,
+    retries: u32,
+    status: u16,
+  }
+
+  dispatch: func(req: dispatch-request) -> dispatch-response;
+}
+

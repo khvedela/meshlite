@@ -1,0 +1,13 @@
+apiVersion: core.oam.dev/v1beta1
+kind: Application
+metadata:
+  name: meshlite
+  annotations:
+    description: "Example override manifest for alternate provider versions or ports"
+spec:
+  components:
+    - name: httpserver-public
+      type: capability
+      properties:
+        image: ghcr.io/wasmcloud/http-server:0.26.0
+

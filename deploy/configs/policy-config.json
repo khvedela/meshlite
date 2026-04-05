@@ -1,0 +1,5 @@
+{
+  "api_key": "meshlite-demo-key",
+  "protected_prefixes": ["/api/protected", "/admin"]
+}
+

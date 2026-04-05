@@ -1,0 +1,6 @@
+package meshlite:contracts;
+
+interface backend {
+  handle: func(path: string, method: string) -> string;
+}
+

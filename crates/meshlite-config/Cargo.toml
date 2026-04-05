@@ -1,0 +1,6 @@
+[package]
+name = "meshlite-config"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+

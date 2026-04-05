@@ -1,0 +1,14 @@
+name = "policy"
+language = "rust"
+type = "component"
+version = "0.1.0"
+path = "."
+wit = "../../wit/meshlite"
+
+[component]
+wasm_target = "wasm32-wasip2"
+wit_world = "proxy"
+build_artifact = "../../target/wasm32-wasip2/release/policy.wasm"
+destination = "./build/policy_s.wasm"
+build_command = "cargo build --target wasm32-wasip2 --release"
+

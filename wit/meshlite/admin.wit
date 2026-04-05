@@ -1,0 +1,6 @@
+package meshlite:contracts;
+
+interface admin {
+  reset-circuit: func();
+}
+

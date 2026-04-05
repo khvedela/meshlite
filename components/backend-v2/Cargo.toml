@@ -1,0 +1,16 @@
+[package]
+name = "backend-v2"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+meshlite-observability = { path = "../../crates/meshlite-observability" }
+meshlite-types = { path = "../../crates/meshlite-types" }
+serde.workspace = true
+serde_json.workspace = true
+wasmcloud-component.workspace = true

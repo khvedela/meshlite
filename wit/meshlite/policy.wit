@@ -1,0 +1,11 @@
+package meshlite:contracts;
+
+interface policy {
+  record decision {
+    allowed: bool,
+    reason: string,
+  }
+
+  check: func(path: string, method: string) -> decision;
+}
+

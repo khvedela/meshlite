@@ -1,0 +1,10 @@
+{
+  "weight_v1": 90,
+  "weight_v2": 10,
+  "retry_max": 2,
+  "retry_backoff_ms": 25,
+  "timeout_ms": 300,
+  "cb_failure_threshold": 3,
+  "cb_open_ms": 10000
+}
+

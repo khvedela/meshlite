@@ -1,0 +1,8 @@
+/target
+/build
+/.env
+/.wash
+*.log
+.DS_Store
+benchmarks/results/generated/
+
