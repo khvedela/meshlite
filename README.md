@@ -156,6 +156,10 @@ For the full write-up, see the IEEE-style paper at [meshlite_ieee.pdf](/Users/da
 
 MeshLite persists demo control state through the Redis-backed wasmCloud keyvalue provider, but it does not implement a full distributed control plane, service identity, mTLS, or general-purpose mesh capabilities. See [docs/limitations.md](/Users/david/Desktop/wasmcloudMesh/docs/limitations.md) for the full list.
 
+## License
+
+This repository is licensed under [Apache-2.0](/Users/david/Desktop/wasmcloudMesh/LICENSE).
+
 ## Current Verification Status
 
 The codebase has been validated with:
