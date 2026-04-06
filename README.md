@@ -117,6 +117,29 @@ Benchmark traffic also sends `x-meshlite-benchmark: true`. Components treat that
 
 See [docs/benchmarking.md](/Users/david/Desktop/wasmcloudMesh/docs/benchmarking.md) and [benchmarks/results/example-summary.md](/Users/david/Desktop/wasmcloudMesh/benchmarks/results/example-summary.md).
 
+## Measured Results
+
+Fresh verification run on `2026-04-06`:
+
+- functional checks: `./scripts/test-policy.sh`, `./scripts/test-routing.sh`, `./scripts/test-resilience.sh`, and `./scripts/test-recovery.sh` all completed successfully
+- observed weighted routing: `90/10` produced `v1=180` and `v2=20`; `50/50` produced `v1=100` and `v2=100`
+- resilience check: failure injection opened the `backend-v2` circuit after three consecutive failures and failover converged to `backend-v1`; recovery restored a closed circuit and healthy `backend-v2`
+
+Benchmark snapshot from the same clean run:
+
+| Scenario | Requests | Throughput | Avg Latency | P95 Latency | Failure Rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| direct baseline (`backend-v1`) | 14,685 | 733.86 req/s | 13.51 ms | 20.39 ms | 0.00% |
+| routed mesh path | 3,860 | 128.10 req/s | 155.60 ms | 187.91 ms | 0.00% |
+
+Interpretation:
+
+- the routed path is materially slower than direct backend access because each request traverses explicit frontend, policy, and router hops
+- after benchmark-mode telemetry isolation, the routed path remains stable at `20` VUs with no observed request failures in the verification run
+- the numbers support the project claim that mesh-style coordination is feasible in wasmCloud-native composition, while also making the cost of extra coordination explicit
+
+For the full write-up, see the IEEE-style paper at [meshlite_ieee.pdf](/Users/david/Desktop/wasmcloudMesh/docs/paper/meshlite_ieee.pdf) and the generated run summary at [latest-verification.md](/Users/david/Desktop/wasmcloudMesh/benchmarks/results/generated/latest-verification.md).
+
 ## Implemented Responsibilities
 
 - Request routing through a dedicated router component

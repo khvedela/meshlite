@@ -1,0 +1,112 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{hyperref}
+
+\title{MeshLite: A wasmCloud-Native Prototype for Lightweight Mesh-Style Coordination}
+
+\author{
+\IEEEauthorblockN{David Khvedelidze}
+\IEEEauthorblockA{Independent Prototype Study\\
+MeshLite Project Repository}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+MeshLite is a research prototype that evaluates whether a narrow slice of service-mesh behavior can be expressed through wasmCloud-native application composition instead of a sidecar proxy data plane. The prototype isolates ingress, policy, routing, resilience, backend versioning, telemetry, and administrative control into separate WebAssembly components linked through wasmCloud providers. This paper describes the architecture, summarizes the implementation, and reports local verification results. In the measured run documented here, the direct backend path sustained 733.86 requests per second with 20.39 ms p95 latency, while the routed mesh-style path sustained 128.10 requests per second with 187.91 ms p95 latency and zero observed failures at 20 virtual users. The result is not a production service mesh, but it is a reproducible demonstration that mesh-style coordination can be modeled inside a wasmCloud application substrate with explicit and measurable overheads.
+\end{abstract}
+
+\begin{IEEEkeywords}
+wasmCloud, WebAssembly, service mesh, routing, circuit breaker, policy enforcement, observability
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Traditional service meshes externalize traffic management into proxy infrastructure. MeshLite investigates a narrower question: when an application is already composed from WebAssembly components running on wasmCloud, how much mesh-style behavior can be expressed directly within that component graph? The project intentionally targets a constrained slice of mesh responsibility: weighted routing, explicit policy checks, retries, timeout budgets, circuit-breaker style failover, and Prometheus-visible telemetry.
+
+The project is framed as a prototype rather than a replacement for production systems such as Istio. The objective is to make the tradeoffs visible. If these capabilities can be implemented in a transparent and reproducible way using wasmCloud-native composition, then the repo becomes a useful reference point for future Wasm-oriented distributed systems research.
+
+\section{Design Goals}
+
+MeshLite was designed around four goals.
+
+\begin{enumerate}
+\item Preserve explicit separation of concerns across ingress, policy, routing, telemetry, and administration so the control flow remains inspectable.
+\item Keep deployment local and reproducible through a single wadm manifest, Docker Compose stack, and shell-based verification scripts.
+\item Provide enough resilience behavior to resemble a narrow service-mesh slice without over-claiming production readiness.
+\item Quantify the performance cost of explicit composition through direct and routed benchmark scenarios.
+\end{enumerate}
+
+\section{Architecture}
+
+The application is built from seven HTTP-oriented wasmCloud components: frontend, policy, router, backend-v1, backend-v2, telemetry, and admin. The frontend accepts public traffic on port 8000 and delegates authorization to the policy component and dispatch to the router. The router owns weighted routing state, retry budgets, recent decision logs, and circuit state for backend-v2. An administrative surface on port 8001 modifies routing weights, failure mode, and circuit-breaker state. A telemetry component aggregates counters and latency observations for Prometheus exposition.
+
+The architecture deliberately favors clarity over minimal latency. Each public request traverses multiple internal hops. Redis-backed keyvalue storage persists mutable control state such as policy configuration, backend-v2 failure mode, routing weights, retry counters, and router circuit state. This allows behavior changes to survive component-local restarts in the local demo environment while staying simple enough to reason about.
+
+\section{Implementation}
+
+The implementation is organized as a Rust workspace. Shared request and response types live in a common crate, while observability and configuration helpers are factored into dedicated support crates. Deployment is handled through a wadm application manifest that binds components to HTTP server, HTTP client, and Redis keyvalue providers.
+
+Two implementation choices materially affected evaluation quality. First, the deployment script was made idempotent: if the manifest version already exists in wadm storage, the script deletes that stored version, re-puts it, and redeploys using the replace mode of wash app deploy. This removes a source of operator error and improves reproducibility. Second, benchmark traffic explicitly carries the header x-meshlite-benchmark: true. Components interpret that header as permission to skip synchronous telemetry POST fan-out on the hot path. Normal manual traffic still exercises telemetry, but benchmark traffic isolates routing and policy overhead from the collector's own backpressure.
+
+\section{Evaluation}
+
+\subsection{Method}
+
+Evaluation was performed locally on a clean stack start followed by deterministic deployment and scripted verification. Functional checks covered policy behavior, weighted routing, resilience under backend-v2 failure, and recovery after circuit reset. Two k6 scenarios were then used for performance measurement: a direct baseline hitting backend-v1 and a routed benchmark traversing frontend, policy, and router before reaching a backend.
+
+\subsection{Functional Results}
+
+The scripted routing check produced expected distributions for two weight settings. At a configured 90/10 split, 200 sampled requests yielded 180 responses from backend-v1 and 20 from backend-v2. At a configured 50/50 split, 200 sampled requests yielded 100 responses from each backend. Failure injection into backend-v2 caused the router to accumulate three consecutive failures, transition the circuit state to open, and converge traffic to backend-v1. Recovery and explicit circuit reset restored a closed circuit and healthy backend-v2 participation.
+
+\subsection{Performance Results}
+
+Table~\ref{tab:bench} summarizes the clean verification run performed on 2026-04-06.
+
+\begin{table}[htbp]
+\caption{Benchmark Results from Clean Verification Run}
+\label{tab:bench}
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Scenario & Requests & Req/s & Avg ms & P95 ms & Fail \\
+\midrule
+Direct baseline & 14{,}685 & 733.86 & 13.51 & 20.39 & 0.00\% \\
+Routed mesh path & 3{,}860 & 128.10 & 155.60 & 187.91 & 0.00\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The routed path remains stable at 20 virtual users after telemetry isolation, but it still shows a substantial latency and throughput penalty relative to direct backend access. This is expected. Every routed request pays for additional policy and routing hops, state lookups, and response packaging. The measured difference therefore serves as a useful bound on the cost of explicit coordination in this architecture.
+
+\section{Discussion}
+
+The most important result is not the absolute throughput number. It is that the behavior is explicit, scriptable, and reproducible. MeshLite makes it easy to inspect how retries, circuit state, policy decisions, and routing weights affect system behavior without relying on opaque proxy internals. For a prototype intended to explore wasmCloud-native composition, that transparency is a strength.
+
+At the same time, the performance numbers make the tradeoff visible. MeshLite is not a drop-in replacement for a mature data-plane mesh. The routed path is materially slower than the direct backend path, and the design does not yet address identity, mTLS, generalized discovery, or fleet-wide coordination. The project is strongest when presented as a serious prototype and a measurement artifact rather than as a production platform.
+
+\section{Limitations}
+
+MeshLite intentionally omits several capabilities associated with production meshes: mTLS, identity-based authentication, Kubernetes integration, generalized service discovery, traffic mirroring, and multi-tenant hardening. The topology is fixed to a local demo environment, and resilience state is scoped to the local Redis-backed store used by the demo stack. The telemetry optimization used for benchmark traffic is also explicit: it improves measurement fidelity for routing overhead, but it is not representative of full observability fan-out on every request.
+
+\section{Conclusion}
+
+MeshLite demonstrates that a narrow slice of service-mesh behavior can be implemented as wasmCloud-native composition among WebAssembly components. The resulting system is understandable, reproducible, and empirically measurable. The project does not claim production readiness, but it does provide a concrete basis for discussing how much mesh-style coordination can move from sidecar infrastructure into the application substrate itself.
+
+\section*{Artifact Availability}
+
+The source repository includes the application manifest, helper scripts, benchmark scenarios, generated verification summary, and this paper's LaTeX source. The generated verification summary is available at benchmarks/results/generated/latest-verification.md in the repository.
+
+\begin{thebibliography}{00}
+\bibitem{meshlite-readme} MeshLite Project, ``MeshLite README,'' repository documentation, 2026.
+\bibitem{meshlite-arch} MeshLite Project, ``Architecture Rationale,'' repository documentation, 2026.
+\bibitem{meshlite-problem} MeshLite Project, ``Problem Statement,'' repository documentation, 2026.
+\bibitem{meshlite-limitations} MeshLite Project, ``Limitations and Non-Goals,'' repository documentation, 2026.
+\end{thebibliography}
+
+\end{document}
