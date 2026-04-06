@@ -4,7 +4,7 @@ metadata:
   name: meshlite
   annotations:
     description: "MeshLite: wasmCloud-native lightweight mesh-style prototype"
-    version: v0.1.2
+    version: v0.1.3
 spec:
   components:
     - name: frontend

@@ -68,6 +68,10 @@ make smoke
 
 Useful endpoints after startup:
 
+- policy listener: `http://127.0.0.1:7001`
+- router listener: `http://127.0.0.1:7002`
+- backend-v1 direct listener: `http://127.0.0.1:7003`
+- backend-v2 direct listener: `http://127.0.0.1:7004`
 - public ingress: `http://127.0.0.1:8000`
 - admin API: `http://127.0.0.1:8001/admin/health`
 - telemetry metrics: `http://127.0.0.1:9090/metrics`
@@ -102,6 +106,14 @@ make benchmark-baseline
 make benchmark-mesh
 ./scripts/run-k6.sh benchmarks/k6/failure-recovery.js
 ```
+
+`make benchmark-baseline` hits backend-v1 directly at `http://127.0.0.1:7003/api/direct`, so those internal listener ports must be published from the `wasmcloud` container.
+
+The routed benchmarks set a per-request timeout and disable connection reuse so a saturated public listener fails fast instead of leaving long-lived stuck requests behind on `:8000`.
+
+The benchmark launcher also waits for the target listener to become reachable before starting k6, which avoids early `connection refused` samples during host/provider startup.
+
+Benchmark traffic also sends `x-meshlite-benchmark: true`. Components treat that as an explicit opt-in to skip synchronous telemetry POST fan-out on the hot path, so the routed benchmark isolates routing, policy, retries, and circuit-breaking overhead without the telemetry collector becoming the bottleneck. Normal demo traffic still records telemetry events.
 
 See [docs/benchmarking.md](/Users/david/Desktop/wasmcloudMesh/docs/benchmarking.md) and [benchmarks/results/example-summary.md](/Users/david/Desktop/wasmcloudMesh/benchmarks/results/example-summary.md).
 

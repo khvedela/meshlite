@@ -28,6 +28,10 @@ services:
       WASMCLOUD_LOG_LEVEL: info
       WASMCLOUD_CONFIG_SERVICE: "false"
     ports:
+      - "7001:7001"
+      - "7002:7002"
+      - "7003:7003"
+      - "7004:7004"
       - "8000:8000"
       - "8001:8001"
       - "9090:9090"

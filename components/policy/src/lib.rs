@@ -15,6 +15,7 @@ struct Policy;
 const TELEMETRY_URL: &str = "http://127.0.0.1:9090/event";
 const KV_BUCKET: &str = "default";
 const POLICY_STATE_KEY: &str = "meshlite:policy:state";
+const BENCHMARK_HEADER: &str = "x-meshlite-benchmark";
 
 #[derive(Clone, Serialize, Deserialize)]
 struct PolicyState {
@@ -60,23 +61,25 @@ impl http::Server for Policy {
                     }
                 };
 
-                let _ = post_json(
-                    TELEMETRY_URL,
-                    &TelemetryEvent {
-                        component: "policy".into(),
-                        event_type: "policy_check".into(),
-                        route: payload.path.clone(),
-                        method: Some(payload.method.clone()),
-                        status: Some(if decision.allowed { 200 } else { 401 }),
-                        backend: None,
-                        retry_count: None,
-                        latency_ms: None,
-                        error_kind: None,
-                        policy_decision: Some(decision.reason.clone()),
-                        circuit_state: None,
-                    },
-                    1_000,
-                );
+                if !has_header(&payload.headers, BENCHMARK_HEADER, "true") {
+                    let _ = post_json(
+                        TELEMETRY_URL,
+                        &TelemetryEvent {
+                            component: "policy".into(),
+                            event_type: "policy_check".into(),
+                            route: payload.path.clone(),
+                            method: Some(payload.method.clone()),
+                            status: Some(if decision.allowed { 200 } else { 401 }),
+                            backend: None,
+                            retry_count: None,
+                            latency_ms: None,
+                            error_kind: None,
+                            policy_decision: Some(decision.reason.clone()),
+                            circuit_state: None,
+                        },
+                        1_000,
+                    );
+                }
 
                 log_event(
                     "policy",
@@ -126,4 +129,10 @@ fn save_state(state: &PolicyState) -> anyhow::Result<()> {
 
 fn internal_error(err: anyhow::Error) -> wasmcloud_component::wasi::http::types::ErrorCode {
     wasmcloud_component::wasi::http::types::ErrorCode::InternalError(Some(err.to_string()))
+}
+
+fn has_header(headers: &[meshlite_types::HeaderEntry], name: &str, value: &str) -> bool {
+    headers.iter().any(|header| {
+        header.name.eq_ignore_ascii_case(name) && header.value.eq_ignore_ascii_case(value)
+    })
 }

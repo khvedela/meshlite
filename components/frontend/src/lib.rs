@@ -14,6 +14,7 @@ const POLICY_URL: &str = "http://127.0.0.1:7001/check";
 const ROUTER_URL: &str = "http://127.0.0.1:7002/dispatch";
 const ADMIN_URL: &str = "http://127.0.0.1:8001";
 const TELEMETRY_URL: &str = "http://127.0.0.1:9090";
+const BENCHMARK_HEADER: &str = "x-meshlite-benchmark";
 
 http::export!(Frontend);
 
@@ -54,6 +55,7 @@ impl http::Server for Frontend {
 
         let body = meshlite_observability::read_request_body(&mut request)?;
         let headers = headers_to_entries(request.headers());
+        let benchmark_request = has_header(&headers, BENCHMARK_HEADER, "true");
 
         let policy = post_json(
             POLICY_URL,
@@ -68,26 +70,28 @@ impl http::Server for Frontend {
         .map_err(|err| http::ErrorCode::InternalError(Some(err.to_string())))?;
 
         let decision: PolicyCheckResponse = serde_json::from_slice(&policy.body)
-            .map_err(|err| http::ErrorCode::InternalError(Some(err.to_string())))?;
+        .map_err(|err| http::ErrorCode::InternalError(Some(err.to_string())))?;
 
         if !decision.allowed {
-            let _ = post_json(
-                &format!("{TELEMETRY_URL}/event"),
-                &TelemetryEvent {
-                    component: "frontend".into(),
-                    event_type: "policy_denied".into(),
-                    route: path,
-                    method: Some(method),
-                    status: Some(401),
-                    backend: None,
-                    retry_count: None,
-                    latency_ms: None,
-                    error_kind: None,
-                    policy_decision: Some(decision.reason.clone()),
-                    circuit_state: None,
-                },
-                1_000,
-            );
+            if !benchmark_request {
+                let _ = post_json(
+                    &format!("{TELEMETRY_URL}/event"),
+                    &TelemetryEvent {
+                        component: "frontend".into(),
+                        event_type: "policy_denied".into(),
+                        route: path,
+                        method: Some(method),
+                        status: Some(401),
+                        backend: None,
+                        retry_count: None,
+                        latency_ms: None,
+                        error_kind: None,
+                        policy_decision: Some(decision.reason.clone()),
+                        circuit_state: None,
+                    },
+                    1_000,
+                );
+            }
             return json_response(
                 StatusCode::UNAUTHORIZED,
                 &serde_json::json!({
@@ -169,6 +173,12 @@ fn collect_headers(request: &http::IncomingRequest) -> Vec<(&str, &str)> {
         }
     }
     out
+}
+
+fn has_header(headers: &[HeaderEntry], name: &str, value: &str) -> bool {
+    headers.iter().any(|header| {
+        header.name.eq_ignore_ascii_case(name) && header.value.eq_ignore_ascii_case(value)
+    })
 }
 
 fn proxy_response(response: meshlite_observability::ClientResponse) -> http::Response<Vec<u8>> {

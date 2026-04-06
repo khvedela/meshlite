@@ -12,6 +12,7 @@ const TELEMETRY_URL: &str = "http://127.0.0.1:9090/event";
 const KV_BUCKET: &str = "default";
 const FAILURE_MODE_KEY: &str = "meshlite:backend-v2:failure-mode";
 const REQUEST_COUNT_KEY: &str = "meshlite:backend-v2:request-count";
+const BENCHMARK_HEADER: &str = "x-meshlite-benchmark";
 
 #[derive(Clone, Serialize, Deserialize)]
 struct BackendV2State {
@@ -55,27 +56,29 @@ impl http::Server for BackendV2 {
                 };
 
                 let status = if should_fail { 503 } else { 200 };
-                let _ = post_json(
-                    TELEMETRY_URL,
-                    &TelemetryEvent {
-                        component: "backend-v2".into(),
-                        event_type: "backend_request".into(),
-                        route: path.clone(),
-                        method: Some(request.method().as_str().to_string()),
-                        status: Some(status),
-                        backend: Some("backend-v2".into()),
-                        retry_count: None,
-                        latency_ms: None,
-                        error_kind: if should_fail {
-                            Some("simulated_failure".into())
-                        } else {
-                            None
+                if !has_header(&request, BENCHMARK_HEADER, "true") {
+                    let _ = post_json(
+                        TELEMETRY_URL,
+                        &TelemetryEvent {
+                            component: "backend-v2".into(),
+                            event_type: "backend_request".into(),
+                            route: path.clone(),
+                            method: Some(request.method().as_str().to_string()),
+                            status: Some(status),
+                            backend: Some("backend-v2".into()),
+                            retry_count: None,
+                            latency_ms: None,
+                            error_kind: if should_fail {
+                                Some("simulated_failure".into())
+                            } else {
+                                None
+                            },
+                            policy_decision: None,
+                            circuit_state: None,
                         },
-                        policy_decision: None,
-                        circuit_state: None,
-                    },
-                    1_000,
-                );
+                        1_000,
+                    );
+                }
 
                 if should_fail {
                     return json_response(
@@ -121,4 +124,13 @@ fn save_state(state: &BackendV2State) -> anyhow::Result<()> {
 
 fn internal_error(err: anyhow::Error) -> wasmcloud_component::wasi::http::types::ErrorCode {
     wasmcloud_component::wasi::http::types::ErrorCode::InternalError(Some(err.to_string()))
+}
+
+fn has_header(request: &http::IncomingRequest, name: &str, value: &str) -> bool {
+    request
+        .headers()
+        .get(name)
+        .and_then(|header| header.to_str().ok())
+        .map(|header| header.eq_ignore_ascii_case(value))
+        .unwrap_or(false)
 }

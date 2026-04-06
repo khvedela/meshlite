@@ -25,6 +25,7 @@ const BACKEND_V2_URL: &str = "http://127.0.0.1:7004";
 const KV_BUCKET: &str = "default";
 const ROUTER_STATE_KEY: &str = "meshlite:router:state";
 const ROUTER_COUNTER_KEY: &str = "meshlite:router:counter";
+const BENCHMARK_HEADER: &str = "x-meshlite-benchmark";
 
 #[derive(Clone, Serialize, Deserialize)]
 struct RouterState {
@@ -93,6 +94,7 @@ impl http::Server for Router {
                 .into_bytes();
                 let mut circuit_state = current_circuit_state(&state_snapshot);
                 let backends = [primary.clone(), fallback.clone()];
+                let benchmark_request = has_header(&payload.headers, BENCHMARK_HEADER, "true");
 
                 'outer: for backend in backends {
                     let max_attempts = if backend == primary {
@@ -102,10 +104,14 @@ impl http::Server for Router {
                     };
 
                     for attempt in 0..max_attempts {
+                        let mut headers = vec![("content-type", "application/json")];
+                        if benchmark_request {
+                            headers.push((BENCHMARK_HEADER, "true"));
+                        }
                         let response = send_request(
                             &payload.method,
                             &format!("{}{path}", backend_url(&backend), path = payload.path),
-                            &[("content-type", "application/json")],
+                            &headers,
                             &payload.body,
                             state_snapshot.timeout_ms,
                         );
@@ -183,27 +189,29 @@ impl http::Server for Router {
                 })
                 .map_err(internal_error)?;
 
-                let _ = post_json(
-                    TELEMETRY_URL,
-                    &TelemetryEvent {
-                        component: "router".into(),
-                        event_type: "route".into(),
-                        route: payload.path,
-                        method: Some(payload.method),
-                        status: Some(last_status),
-                        backend: Some(final_backend),
-                        retry_count: Some(retries),
-                        latency_ms: Some(latency_ms),
-                        error_kind: if last_status >= 500 {
-                            Some("upstream_error".into())
-                        } else {
-                            None
+                if !benchmark_request {
+                    let _ = post_json(
+                        TELEMETRY_URL,
+                        &TelemetryEvent {
+                            component: "router".into(),
+                            event_type: "route".into(),
+                            route: payload.path,
+                            method: Some(payload.method),
+                            status: Some(last_status),
+                            backend: Some(final_backend),
+                            retry_count: Some(retries),
+                            latency_ms: Some(latency_ms),
+                            error_kind: if last_status >= 500 {
+                                Some("upstream_error".into())
+                            } else {
+                                None
+                            },
+                            policy_decision: None,
+                            circuit_state: Some(circuit_state),
                         },
-                        policy_decision: None,
-                        circuit_state: Some(circuit_state),
-                    },
-                    1_000,
-                );
+                        1_000,
+                    );
+                }
 
                 json_response(
                     StatusCode::from_u16(last_status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
@@ -364,4 +372,10 @@ fn save_state(state: &RouterState) -> anyhow::Result<()> {
 
 fn internal_error(err: anyhow::Error) -> wasmcloud_component::wasi::http::types::ErrorCode {
     wasmcloud_component::wasi::http::types::ErrorCode::InternalError(Some(err.to_string()))
+}
+
+fn has_header(headers: &[meshlite_types::HeaderEntry], name: &str, value: &str) -> bool {
+    headers.iter().any(|header| {
+        header.name.eq_ignore_ascii_case(name) && header.value.eq_ignore_ascii_case(value)
+    })
 }

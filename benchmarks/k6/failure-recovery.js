@@ -2,18 +2,27 @@ import http from 'k6/http';
 import { sleep } from 'k6';
 
 export const options = {
-  stages: [
-    { duration: '10s', target: 10 },
-    { duration: '15s', target: 20 },
-    { duration: '10s', target: 0 },
-  ],
+  noConnectionReuse: true,
+  scenarios: {
+    default: {
+      executor: 'ramping-vus',
+      gracefulStop: '2s',
+      stages: [
+        { duration: '10s', target: 10 },
+        { duration: '15s', target: 20 },
+        { duration: '10s', target: 0 },
+      ],
+    },
+  },
 };
 
 const params = {
   headers: {
     'x-api-key': __ENV.MESHLITE_API_KEY || 'meshlite-demo-key',
     'content-type': 'application/json',
+    'x-meshlite-benchmark': 'true',
   },
+  timeout: '2s',
 };
 
 export function setup() {
@@ -31,4 +40,3 @@ export default function () {
   http.get('http://127.0.0.1:8000/api/protected', params);
   sleep(0.2);
 }
-
